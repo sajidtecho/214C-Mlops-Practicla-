@@ -1,0 +1,61 @@
+name: MLops CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.9'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Tests
+        run: |
+          pytest tests/
+
+      - name: Train and Evaluate Model
+        env:
+          MLFLOW_TRACKING_URI: sqlite:///mlflow.db
+        run: |
+          python src/train.py
+
+  cd:
+    needs: ci
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Build Docker Image
+        run: |
+          docker build -t mlops-iris-api:latest .
+
+      - name: Log in to GitHub Container Registry
+        # This step requires a GITHUB_TOKEN or secret
+        # For demo purposes, we'll just show the command
+        run: echo "docker login ghcr.io -u ${{ github.actor }} -p ${{ secrets.GITHUB_TOKEN }}"
+
+      - name: Tag and Push Docker Image
+        run: |
+          echo "docker tag mlops-iris-api:latest ghcr.io/${{ github.repository }}/ml-api:latest"
+          echo "docker push ghcr.io/${{ github.repository }}/ml-api:latest"
+
+      - name: Deploy Model
+        run: |
+          echo "Deploying to production environment..."
+          # Example: ssh into server and run docker-compose up -d
+          # OR use Kubernetes/Helm
+          # ssh user@host "docker pull ghcr.io/${{ github.repository }}/ml-api:latest && docker-compose up -d"
